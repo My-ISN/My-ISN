@@ -21,6 +21,7 @@ import '../ai_bot/ai_chat_isn_page.dart';
 import '../creative_idea/creative_idea_page.dart';
 import '../personal_finance/personal_finance_page.dart';
 import '../intercom/intercom_page.dart';
+import '../intercom/speaker_pc_page.dart';
 import '../quicksend/quick_send_page.dart';
 import '../job_desk/job_desk_page.dart';
 import '../localization/app_localizations.dart';
@@ -275,6 +276,25 @@ class _SideDrawerState extends State<SideDrawer> {
                         context,
                         MaterialPageRoute(
                           builder: (context) => NikenPhonePage(
+                            userData: widget.userData,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                // Speaker PC Kantor (live audio stream) — khusus Super Admin / Owner
+                if (isSuperAdmin)
+                  _buildMenuItem(
+                    context,
+                    icon: Icons.headphones_rounded,
+                    title: 'Speaker PC Kantor',
+                    isActive: widget.activePage == 'speaker_pc',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => SpeakerPcPage(
                             userData: widget.userData,
                           ),
                         ),
