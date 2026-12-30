@@ -44,12 +44,15 @@ class AppUpdateInfo {
 }
 
 class VersionCheckService {
-  // Sumber versi terbaru: GitHub Releases API (publik, tanpa perlu input manual di HRIS).
+  // Sumber utama: GitHub Releases API publik (tanpa login, tidak perlu input manual di HRIS).
   static const String _githubLatestReleaseUrl =
       'https://api.github.com/repos/My-ISN/My-ISN/releases/latest';
 
-  // Timeout pendek supaya aplikasi tidak menunggu lama bila jaringan lambat.
-  static const Duration _timeout = Duration(seconds: 8);
+  // Fallback: endpoint JSON HRIS/ERP bila GitHub API gagal/rate-limit.
+  static const String _fallbackHrisUrl = AppConstants.appVersionUrl;
+
+  // Timeout pendek supaya aplikasi tidak menunggu lama bila server lambat/mati.
+  static const Duration _timeout = Duration(seconds: 6);
 
   /// Kunci penyimpanan versi yang sudah ditolak pengguna ("Nanti").
   static const String _dismissedVersionKey = 'dismissed_app_update';
@@ -131,67 +134,89 @@ class VersionCheckService {
   static String _dismissKey(AppUpdateInfo info) =>
       info.build?.toString() ?? info.version;
 
-  /// Mengambil info rilis terbaru dari GitHub Releases. Mengembalikan `null` pada kegagalan.
+  /// Mengambil info rilis terbaru (prioritas GitHub Releases, fallback ke HRIS).
   static Future<AppUpdateInfo?> getLatestVersionInfo() async {
+    final ghInfo = await _fetchFromGitHubRelease();
+    if (ghInfo != null) return ghInfo;
+    return _fetchFromHris();
+  }
+
+  static Future<AppUpdateInfo?> _fetchFromGitHubRelease() async {
+    try {
+      final response = await http.get(
+        Uri.parse(_githubLatestReleaseUrl),
+        headers: const {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'My-ISN-App',
+        },
+      ).timeout(_timeout);
+
+      if (response.statusCode != 200) {
+        Log.w('VersionCheckService: GitHub API returned ${response.statusCode}');
+        return null;
+      }
+
+      final data = json.decode(response.body);
+      if (data is! Map<String, dynamic>) return null;
+
+      final tag = (data['tag_name'] ?? '').toString().trim();
+      final match = RegExp(r'(\d+\.\d+\.\d+)(?:[-+](\d+))?').firstMatch(tag);
+      if (match == null) return null;
+
+      final version = match.group(1)!;
+      final build = match.group(2) != null ? int.tryParse(match.group(2)!) : null;
+
+      String apkUrl = '';
+      final assets = data['assets'];
+      if (assets is List) {
+        for (final a in assets) {
+          if (a is Map && (a['name'] ?? '').toString().toLowerCase().endsWith('.apk')) {
+            apkUrl = (a['browser_download_url'] ?? '').toString();
+            break;
+          }
+        }
+      }
+      if (apkUrl.isEmpty) return null;
+
+      final body = (data['body'] ?? '').toString();
+      final isForce = body.contains('[FORCE_UPDATE]') || body.contains('FORCE_UPDATE');
+
+      return AppUpdateInfo(
+        version: version,
+        build: build,
+        downloadLink: apkUrl,
+        isForceUpdate: isForce,
+        releaseNotes: body.isNotEmpty ? body : null,
+      );
+    } catch (e) {
+      Log.w('VersionCheckService: gagal ambil GitHub Release: $e');
+      return null;
+    }
+  }
+
+  static Future<AppUpdateInfo?> _fetchFromHris() async {
     try {
       final response = await http
-          .get(
-            Uri.parse(_githubLatestReleaseUrl),
-            headers: {'Accept': 'application/vnd.github+json'},
-          )
+          .get(Uri.parse(_fallbackHrisUrl))
           .timeout(_timeout);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data is Map<String, dynamic>) {
-          return _fromGitHubRelease(data);
+          if (data['version_info'] != null) {
+            return AppUpdateInfo.fromJson(
+              Map<String, dynamic>.from(data['version_info']),
+            );
+          }
+          return AppUpdateInfo.fromJson(data);
         }
       } else {
-        Log.w('VersionCheckService: GitHub API returned ${response.statusCode}');
+        Log.w('VersionCheckService: HRIS returned ${response.statusCode}');
       }
     } catch (e) {
-      Log.w('VersionCheckService: gagal mengambil info versi GitHub: $e');
+      Log.w('VersionCheckService: gagal mengambil info versi HRIS: $e');
     }
     return null;
-  }
-
-  static AppUpdateInfo? _fromGitHubRelease(Map<String, dynamic> release) {
-    final tag = (release['tag_name'] ?? '').toString().trim();
-    final assets = release['assets'] as List? ?? [];
-    String apkUrl = '';
-    for (final a in assets) {
-      if (a is Map<String, dynamic>) {
-        final name = (a['name'] ?? '').toString().toLowerCase();
-        if (name.endsWith('.apk')) {
-          apkUrl = (a['browser_download_url'] ?? '').toString();
-          break;
-        }
-      }
-    }
-    if (apkUrl.isEmpty) return null;
-
-    // Parse tag format seperti "apk-1.3.11-2036" atau "v1.3.11+2036"
-    String version = '0.0.0';
-    int? build;
-    final apkTagMatch = RegExp(r'(\d+\.\d+\.\d+)[+-](\d+)').firstMatch(tag);
-    if (apkTagMatch != null) {
-      version = apkTagMatch.group(1)!;
-      build = int.tryParse(apkTagMatch.group(2)!);
-    } else {
-      final verMatch = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(tag);
-      if (verMatch != null) version = verMatch.group(1)!;
-    }
-
-    final body = (release['body'] ?? '').toString();
-    final isForce = body.toUpperCase().contains('[FORCE]');
-
-    return AppUpdateInfo(
-      version: version,
-      build: build,
-      downloadLink: apkUrl,
-      isForceUpdate: isForce,
-      releaseNotes: body.isNotEmpty ? body : (release['name']?.toString()),
-    );
   }
 
   static bool _isVersionNewer(String current, String latest) {

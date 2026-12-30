@@ -104,24 +104,23 @@ jobs:
           chmod +x ./gradlew || true
           ./gradlew --version
 
-      - name: Baca versi dari pubspec.yaml
-        id: ver
+      - name: Ambil versi dari pubspec.yaml
         run: |
-          LINE=$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}')
-          NAME="${LINE%%+*}"
-          BUILD="${LINE##*+}"
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "Versi pubspec.yaml: $NAME (build $BUILD)"
+          VER_LINE=$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}')
+          APP_VERSION=$(echo "$VER_LINE" | cut -d'+' -f1)
+          APP_BUILD=$(echo "$VER_LINE" | cut -d'+' -f2)
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$APP_BUILD" >> "$GITHUB_ENV"
+          echo "Versi terdeteksi: $APP_VERSION (Build $APP_BUILD)"
 
       - name: Build APK (release, dipakai untuk update staf)
-        run: flutter build apk --release --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.build }}
+        run: flutter build apk --release --build-name=${{ env.APP_VERSION }} --build-number=${{ env.APP_BUILD }}
 
       - name: Build APK (debug, untuk pemeriksaan)
-        run: flutter build apk --debug --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.build }}
+        run: flutter build apk --debug --build-name=${{ env.APP_VERSION }} --build-number=${{ env.APP_BUILD }}
 
       - name: Build AAB (release)
-        run: flutter build appbundle --release --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.build }}
+        run: flutter build appbundle --release --build-name=${{ env.APP_VERSION }} --build-number=${{ env.APP_BUILD }}
 
       - name: Sidik jari penandatangan APK (bukti kunci yang dipakai)
         id: sidik
@@ -163,19 +162,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIDIK: ${{ steps.sidik.outputs.sidik }}
-          APP_VER: ${{ steps.ver.outputs.name }}
-          APP_BUILD: ${{ steps.ver.outputs.build }}
         run: |
           set -e
-          TAG="apk-${APP_VER}-${APP_BUILD}"
-          NAMA="myisn-${APP_VER}-${APP_BUILD}.apk"
+          TAG="apk-${APP_VERSION}-${APP_BUILD}"
+          NAMA="myisn-${APP_VERSION}-${APP_BUILD}.apk"
+          COMMIT_MSG=$(git log -1 --pretty=%B)
           cp build/app/outputs/flutter-apk/app-release.apk "/tmp/$NAMA"
           ls -l "/tmp/$NAMA"
-          LAST_COMMIT=$(git log -1 --pretty=%s)
           cat > /tmp/catatan.md <<EOF
-          APK My-ISN **${APP_VER} (build ${APP_BUILD})** untuk staf CV ISKOM.
+          APK My-ISN **${APP_VERSION} (build ${APP_BUILD})** untuk staf CV ISKOM.
 
-          Perubahan terbaru: ${LAST_COMMIT}
+          **Perubahan rilis ini:**
+          ${COMMIT_MSG}
 
           Sidik jari penandatangan APK ini:
 
@@ -186,7 +184,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "/tmp/$NAMA" --clobber
           else
-            gh release create "$TAG" "/tmp/$NAMA" --title "Rilis APK MyISN ${APP_VER} (Build ${APP_BUILD})" --notes-file /tmp/catatan.md
+            gh release create "$TAG" "/tmp/$NAMA" --title "Rilis APK MyISN ${APP_VERSION} (Build ${APP_BUILD})" --notes-file /tmp/catatan.md
           fi
           gh release view "$TAG" --json assets,tagName,url
 
