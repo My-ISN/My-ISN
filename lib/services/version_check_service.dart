@@ -44,11 +44,12 @@ class AppUpdateInfo {
 }
 
 class VersionCheckService {
-  // Sumber versi terbaru: endpoint JSON HRIS/ERP.
-  static const String _updateUrl = AppConstants.appVersionUrl;
+  // Sumber versi terbaru: GitHub Releases API (publik, tanpa perlu input manual di HRIS).
+  static const String _githubLatestReleaseUrl =
+      'https://api.github.com/repos/My-ISN/My-ISN/releases/latest';
 
-  // Timeout pendek supaya aplikasi tidak menunggu lama bila server lambat/mati.
-  static const Duration _timeout = Duration(seconds: 5);
+  // Timeout pendek supaya aplikasi tidak menunggu lama bila jaringan lambat.
+  static const Duration _timeout = Duration(seconds: 8);
 
   /// Kunci penyimpanan versi yang sudah ditolak pengguna ("Nanti").
   static const String _dismissedVersionKey = 'dismissed_app_update';
@@ -130,32 +131,67 @@ class VersionCheckService {
   static String _dismissKey(AppUpdateInfo info) =>
       info.build?.toString() ?? info.version;
 
-  /// Mengambil JSON versi terbaru. Mengembalikan `null` pada SEMUA kegagalan.
+  /// Mengambil info rilis terbaru dari GitHub Releases. Mengembalikan `null` pada kegagalan.
   static Future<AppUpdateInfo?> getLatestVersionInfo() async {
     try {
       final response = await http
-          .get(Uri.parse(_updateUrl))
+          .get(
+            Uri.parse(_githubLatestReleaseUrl),
+            headers: {'Accept': 'application/vnd.github+json'},
+          )
           .timeout(_timeout);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data is Map<String, dynamic>) {
-          // Dukung bentuk bertingkat lama {version_info: {...}} dan bentuk datar.
-          if (data['version_info'] != null) {
-            return AppUpdateInfo.fromJson(
-              Map<String, dynamic>.from(data['version_info']),
-            );
-          }
-          return AppUpdateInfo.fromJson(data);
+          return _fromGitHubRelease(data);
         }
       } else {
-        Log.w('VersionCheckService: Server returned ${response.statusCode}');
+        Log.w('VersionCheckService: GitHub API returned ${response.statusCode}');
       }
     } catch (e) {
-      // Endpoint mati / tidak terjangkau: abaikan, aplikasi tetap jalan normal.
-      Log.w('VersionCheckService: gagal mengambil info versi: $e');
+      Log.w('VersionCheckService: gagal mengambil info versi GitHub: $e');
     }
     return null;
+  }
+
+  static AppUpdateInfo? _fromGitHubRelease(Map<String, dynamic> release) {
+    final tag = (release['tag_name'] ?? '').toString().trim();
+    final assets = release['assets'] as List? ?? [];
+    String apkUrl = '';
+    for (final a in assets) {
+      if (a is Map<String, dynamic>) {
+        final name = (a['name'] ?? '').toString().toLowerCase();
+        if (name.endsWith('.apk')) {
+          apkUrl = (a['browser_download_url'] ?? '').toString();
+          break;
+        }
+      }
+    }
+    if (apkUrl.isEmpty) return null;
+
+    // Parse tag format seperti "apk-1.3.11-2036" atau "v1.3.11+2036"
+    String version = '0.0.0';
+    int? build;
+    final apkTagMatch = RegExp(r'(\d+\.\d+\.\d+)[+-](\d+)').firstMatch(tag);
+    if (apkTagMatch != null) {
+      version = apkTagMatch.group(1)!;
+      build = int.tryParse(apkTagMatch.group(2)!);
+    } else {
+      final verMatch = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(tag);
+      if (verMatch != null) version = verMatch.group(1)!;
+    }
+
+    final body = (release['body'] ?? '').toString();
+    final isForce = body.toUpperCase().contains('[FORCE]');
+
+    return AppUpdateInfo(
+      version: version,
+      build: build,
+      downloadLink: apkUrl,
+      isForceUpdate: isForce,
+      releaseNotes: body.isNotEmpty ? body : (release['name']?.toString()),
+    );
   }
 
   static bool _isVersionNewer(String current, String latest) {
