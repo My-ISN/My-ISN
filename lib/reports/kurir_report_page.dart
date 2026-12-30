@@ -4,6 +4,7 @@ import '../widgets/custom_app_bar.dart';
 import '../widgets/side_drawer.dart';
 import '../services/kurir_service.dart';
 import '../services/tracking_service.dart';
+import 'kurir_gps_card.dart';
 
 class KurirReportPage extends StatefulWidget {
   final Map<String, dynamic> userData;
@@ -179,6 +180,15 @@ class _KurirReportPageState extends State<KurirReportPage> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: KurirGpsCard(
+                  userId: (widget.userData['user_id'] ?? widget.userData['id'] ?? '').toString(),
+                ),
+              ),
+            ),
+
             // Header Filter & Rentang Tanggal
             SliverToBoxAdapter(
               child: _buildFilterSection(isDark, primaryColor),
