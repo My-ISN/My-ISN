@@ -1,0 +1,31 @@
+=== UJI ASAP: HTTP dari server statis lokal di runner ===
+URL dasar: http://127.0.0.1:8099/My-ISN/
+200  text/html  1507 bytes  index.html
+200  text/javascript  9975 bytes  flutter_bootstrap.js
+200  text/javascript  6801238 bytes  main.dart.js
+200  text/javascript  9553 bytes  flutter.js
+
+=== base href di index.html (harus /My-ISN/) ===
+<base href="/My-ISN/"
+
+=== bukti kode aplikasi ikut terkompilasi (marker API ISKOM) ===
+istanakomputer.com muncul: 180
+mobileapi muncul          : 173
+ukuran main.dart.js       : 6801238
+
+=== isi folder build/web ===
+total 6712
+drwxr-xr-x 5 runner runner    4096 Dec 30 09:18 .
+drwxr-xr-x 4 runner runner    4096 Dec 30 09:18 ..
+-rw-r--r-- 1 runner runner      32 Dec 30 09:18 .last_build_id
+drwxr-xr-x 6 runner runner    4096 Dec 30 09:18 assets
+drwxr-xr-x 3 runner runner    4096 Dec 30 09:18 canvaskit
+-rw-r--r-- 1 runner runner     917 Dec 30 09:18 favicon.png
+-rw-r--r-- 1 runner runner    9553 Dec 30 09:18 flutter.js
+-rw-r--r-- 1 runner runner    9975 Dec 30 09:18 flutter_bootstrap.js
+-rw-r--r-- 1 runner runner     784 Dec 30 09:18 flutter_service_worker.js
+drwxr-xr-x 2 runner runner    4096 Dec 30 09:18 icons
+-rw-r--r-- 1 runner runner    1507 Dec 30 09:18 index.html
+-rw-r--r-- 1 runner runner 6801238 Dec 30 09:18 main.dart.js
+-rw-r--r-- 1 runner runner     906 Dec 30 09:18 manifest.json
+-rw-r--r-- 1 runner runner      84 Dec 30 09:18 version.json
